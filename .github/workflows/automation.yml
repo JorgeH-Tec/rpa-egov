@@ -1,16 +1,7 @@
-name: RPA EGOV - Cloud Execution
+name: RPA - Cloud Execution
 
 on:
   workflow_dispatch:
-    inputs:
-      usuario_sistema:
-        description: 'Usuario de acesso ao sistema'
-        required: true
-        type: string
-      senha_sistema:
-        description: 'Senha de acesso ao sistema'
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -54,8 +45,8 @@ jobs:
           GOOGLE_CREDENTIALS_PATH: ${{ runner.temp }}/google-credentials.json
           TEMPO_ESPERA_SEGUNDOS: ${{ secrets.TEMPO_ESPERA_SEGUNDOS }}
           TEMPO_ESPERA_LOGIN_SEGUNDOS: ${{ secrets.TEMPO_ESPERA_LOGIN_SEGUNDOS }}
-          USUARIO_LOGIN: ${{ inputs.usuario_sistema }}
-          SENHA_LOGIN: ${{ inputs.senha_sistema }}
+          USUARIO_LOGIN: ${{ secrets.USUARIO_LOGIN }}
+          SENHA_LOGIN: ${{ secrets.SENHA_LOGIN }}
         run: mvn -B -ntp exec:java -Dexec.mainClass="com.rpa.api.automation.Automation"
 
       - name: Limpar credenciais temporárias

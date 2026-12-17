@@ -1,344 +1,166 @@
-# Java RPA & API Automation - Sincronização de Dados
+# Java RPA & API Automation — Sincronização de Dados
 
 ![Java](https://img.shields.io/badge/Java-21-orange?style=for-the-badge&logo=java&logoColor=white)
 ![Selenium](https://img.shields.io/badge/Selenium-Automation-green?style=for-the-badge&logo=selenium&logoColor=white)
 ![Google Sheets](https://img.shields.io/badge/Google%20Sheets-API-34A853?style=for-the-badge&logo=googlesheets&logoColor=white)
 ![Maven](https://img.shields.io/badge/Maven-Build-C71A36?style=for-the-badge&logo=apachemaven&logoColor=white)
 
-> **Projeto de Automação:** pipeline de extração de dados e sincronização com Google Sheets.
-> **Stack:** Java 21 | Selenium WebDriver | Google Sheets API | SLF4J + Logback | Maven.
-> **Execução:** local ou GitHub Actions, em modo headless.
-> **Foco Arquitetural:** RPA, orientação a objetos, Clean Code, segurança de credenciais, testes automatizados e integração com serviços externos.
+> Pipeline de RPA em **Java 21** que lê cursos de uma planilha no Google Sheets, acessa um sistema institucional web via **Selenium WebDriver** (headless), coleta métricas de inscrições e ouvintes e grava os resultados de volta em lote.
 
----
+> [!NOTE]
+> Este repositório é apenas uma **versão pública de demonstração** e não está em uso para execuções reais. A versão operacional roda em um repositório privado separado, com a mesma estrutura e as credenciais reais.
 
-## 📑 Índice
+## Principais Recursos
 
-* [📍 Sobre o Repositório](#-sobre-o-repositório)
-* [⚙️ Como Funciona](#️-como-funciona)
-* [📂 Estrutura de Pastas](#-estrutura-de-pastas)
-* [🛠️ Destaques Técnicos](#️-destaques-técnicos)
-* [🔐 Configuração e Credenciais](#-configuração-e-credenciais)
-* [▶️ Execução Local](#️-execução-local)
-* [☁️ Execução no GitHub Actions](#️-execução-no-github-actions)
-* [🧪 Testes e Build](#-testes-e-build)
-* [🚀 Arquitetura e Módulos](#-arquitetura-e-módulos)
-* [🔜 Próximos Passos](#-próximos-passos)
+* **Automação headless:** controle do Google Chrome via Selenium WebDriver para ambientes sem interface gráfica.
+* **Filtragem e validação de dados:** leitura das colunas configuradas, descarte de registros inválidos, extração de `TurmaId` via regex e validação temporal com `java.time` / `LocalDate` (ignora cursos passados ou que vencem na data atual).
+* **Atualização em lote:** envio consolidado via Google Sheets **Batch API**, reduzindo chamadas individuais.
+* **Configuração centralizada:** `AutomationConfig` (imutável) valida URL, ID da planilha, aba, caminho das credenciais, login/senha e tempos positivos, com prioridade **`variável de ambiente > .env`**.
+* **Observabilidade segura:** logs estruturados com SLF4J + Logback (sem `System.out` e sem vazar senhas ou conteúdo do JSON).
+* **Qualidade de build:** Maven com Java 21, UTF-8, JUnit 5, AssertJ, Mockito, JaCoCo, validação de versões Java/Maven e análise opcional de vulnerabilidades com OWASP Dependency-Check.
 
----
-
-## 📍 Sobre o Repositório
-
-Solução de RPA desenvolvida em **Java 21** para automatizar a extração e consolidação de dados entre um sistema institucional web e o Google Sheets.
-
-O robô lê cursos de uma planilha, acessa o sistema institucional usando **Selenium WebDriver**, realiza o processamento necessário, coleta as métricas de inscrições e ouvintes e grava os resultados de volta na planilha.
-
-O projeto foi estruturado para permitir execução simples pelo usuário, mantendo internamente validação de configuração, testes automatizados, execução headless, logs e tratamento seguro de credenciais.
-
----
-
-## ⚙️ Como Funciona
+## Arquitetura
 
 ```text
-Google Sheets
+Google Sheets (leitura e filtro de cursos)
      │
-     │  Leitura dos cursos
      ▼
-Automation
+Automation (carrega/valida config e orquestra o fluxo)
      │
-     │  Validação das configurações
      ▼
-SistemaNavegador / Selenium
+SistemaNavegador / Selenium (login headless e coleta de indicadores)
      │
-     │  Login e processamento dos cursos
      ▼
-Resultados
-     │
-     │  Atualização em lote
-     ▼
-Google Sheets
+GoogleSheetsService (atualização em lote via Batch API)
 ```
 
-Fluxo operacional:
+O processo encerra sempre fechando o navegador e removendo credenciais temporárias (no GitHub Actions).
 
-1. Carrega e valida as configurações.
-2. Autentica na API do Google Sheets.
-3. Lê as linhas válidas da planilha.
-4. Filtra cursos conforme as regras de data e identificação.
-5. Inicializa o Chrome em modo headless.
-6. Realiza o login no sistema institucional.
-7. Processa cada curso e coleta os indicadores.
-8. Atualiza os resultados na planilha.
-9. Fecha o navegador e encerra a execução.
-
----
-
-## 📂 Estrutura de Pastas
+### Estrutura do Projeto
 
 ```text
-├── .github/
-│   └── workflows/
-│       └── automation.yml                 # Execução manual no GitHub Actions
+├── .github/workflows/
+│   └── automation.yml              # Execução manual no GitHub Actions
 ├── src/
 │   ├── main/
 │   │   ├── java/com/rpa/api/automation/
 │   │   │   ├── Automation.java            # Ponto de entrada e orquestração
-│   │   │   ├── AutomationConfig.java      # Carregamento e validação da configuração
-│   │   │   ├── CursoModel.java             # Modelo de dados do curso
-│   │   │   ├── GoogleSheetsService.java    # Integração com Google Sheets
-│   │   │   └── SistemaNavegador.java       # Automação web com Selenium
+│   │   │   ├── AutomationConfig.java      # Leitura e validação de configurações
+│   │   │   ├── CursoModel.java            # Modelo de dados do curso
+│   │   │   ├── GoogleSheetsService.java   # Integração com Google Sheets API
+│   │   │   └── SistemaNavegador.java      # Automação web com Selenium
 │   │   └── resources/
-│   │       └── logback.xml                 # Configuração de logs
-│   └── test/
-│       └── java/com/rpa/api/automation/
-│           └── AutomationConfigTest.java   # Testes de validação da configuração
-├── .env.example                             # Modelo de configuração local
-├── .gitignore                               # Exclusão de arquivos sensíveis e gerados
-├── pom.xml                                  # Build, dependências e plugins Maven
-└── README.md                                # Documentação do projeto
+│   │       └── logback.xml                # Configuração de logs
+│   └── test/java/com/rpa/api/automation/
+│       └── AutomationConfigTest.java      # Testes de validação da configuração
+├── .env.example                    # Modelo de configuração local
+├── .gitignore                      # Ignora arquivos sensíveis e artefatos
+├── pom.xml                         # Dependências, build e plugins Maven
+└── README.md
 ```
 
----
+## Configuração e Segurança
 
-## 🛠️ Destaques Técnicos
+### Variáveis de Ambiente
 
-Práticas implementadas para melhorar segurança, confiabilidade e manutenibilidade:
+| Variável | Obrigatória | Padrão | Descrição |
+|---|:---:|:---:|---|
+| `URL_SISTEMA` | Sim | — | URL base do sistema institucional |
+| `SPREADSHEET_ID` | Sim | — | ID da planilha no Google Sheets |
+| `NOME_ABA` | Sim | — | Nome da aba utilizada |
+| `GOOGLE_CREDENTIALS_PATH` | Sim | — | Caminho do JSON de credenciais Google (uso local) |
+| `USUARIO_LOGIN` | Sim | — | Usuário do sistema institucional |
+| `SENHA_LOGIN` | Sim | — | Senha do sistema institucional |
+| `TEMPO_ESPERA_SEGUNDOS` | Não | `15` | Timeout padrão de espera do navegador |
+| `TEMPO_ESPERA_LOGIN_SEGUNDOS` | Não | `60` | Timeout máximo para o login |
 
-### ⚡ Automação Web com Selenium
+### Boas práticas no GitHub Actions
 
-Controle do Chrome por meio do Selenium WebDriver, com execução em modo **headless** para ambientes sem interface gráfica, como GitHub Actions.
+* Armazene **todas** as variáveis em **GitHub Secrets** — incluindo `GOOGLE_CREDENTIALS_JSON` (conteúdo do JSON), `URL_SISTEMA`, `SPREADSHEET_ID`, `NOME_ABA`, `USUARIO_LOGIN`, `SENHA_LOGIN` e os tempos.
+* Nenhuma credencial precisa ser digitada na interface ao disparar o workflow; tudo é injetado via variáveis de ambiente.
+* O JSON do Google é gravado apenas em arquivo temporário no runner e removido ao final, inclusive em caso de falha.
+* O workflow opera com permissões mínimas, timeout e bloqueio contra execuções simultâneas. Restrinja o disparo a operadores confiáveis e, em produção, prefira um GitHub Environment protegido.
 
-### 🔎 Processamento Orientado a Dados
+> [!WARNING]
+> Nunca faça commit de `.env`, arquivos JSON de credenciais, senhas ou logs com dados sensíveis.
 
-Leitura da planilha a partir das colunas configuradas, filtragem de registros inválidos ou expirados e extração do identificador `TurmaId` por expressão regular.
+## Como Executar
 
-### ⏲️ Validação Temporal
+### Localmente
 
-Uso de `java.time` e `LocalDate` para validar as datas dos cursos e evitar o processamento de registros que já passaram ou vencem na data atual.
+**Pré-requisitos:** Java 21, Maven 3.9+, Google Chrome, acesso à planilha e ao sistema institucional e credencial Google com permissão na planilha.
 
-### 🛡️ Configuração Centralizada
+1. Copie `.env.example` para `.env` e preencha seus valores (mantenha o JSON do Google fora do versionamento):
 
-A classe `AutomationConfig` concentra a leitura e validação das configurações necessárias, com prioridade para variáveis de ambiente sobre valores locais do arquivo `.env`.
+   ```dotenv
+   URL_SISTEMA=https://seu-sistema.example.com/
+   SPREADSHEET_ID=seu_spreadsheet_id
+   NOME_ABA=NomeDaAba
+   GOOGLE_CREDENTIALS_PATH=credentials/google-credentials.json
 
-A aplicação valida:
+   USUARIO_LOGIN=seu_usuario
+   SENHA_LOGIN=sua_senha
 
-- URL do sistema;
-- ID da planilha;
-- nome da aba;
-- caminho das credenciais Google;
-- usuário e senha do sistema;
-- tempos de espera positivos.
+   TEMPO_ESPERA_SEGUNDOS=15
+   TEMPO_ESPERA_LOGIN_SEGUNDOS=60
+   ```
 
-### 🔐 Gestão de Credenciais
+2. Valide e execute:
 
-Nenhuma credencial real deve ser armazenada no código-fonte.
+   ```bash
+   mvn -B -ntp clean verify
+   mvn -B -ntp exec:java -Dexec.mainClass="com.rpa.api.automation.Automation"
+   ```
 
-Na execução local, as configurações podem ser fornecidas por `.env`. No GitHub Actions, as configurações técnicas são fornecidas por GitHub Secrets e o usuário informa suas credenciais institucionais no início de cada execução manual.
+### GitHub Actions
 
-### 📊 Logs com SLF4J e Logback
-
-Uso de logging estruturado com níveis de informação, alerta e erro, evitando `System.out` e sem registrar senhas ou o conteúdo das credenciais Google.
-
-### ⚙️ Atualização em Lote
-
-Os resultados são consolidados e enviados ao Google Sheets por meio da Batch API, reduzindo a quantidade de chamadas individuais à API.
-
-### 🧪 Build e Testes Automatizados
-
-O Maven está configurado para:
-
-- Java 21;
-- compilação com encoding UTF-8;
-- testes JUnit 5;
-- asserções com AssertJ;
-- mocks com Mockito;
-- cobertura com JaCoCo;
-- validação de versão do Java e Maven;
-- análise opcional de vulnerabilidades de dependências com OWASP Dependency-Check.
-
----
-
-## 🔐 Configuração e Credenciais
-
-### Variáveis utilizadas
-
-| Variável | Obrigatória | Descrição |
-|---|---:|---|
-| `URL_SISTEMA` | Sim | URL base do sistema institucional |
-| `SPREADSHEET_ID` | Sim | ID da planilha Google Sheets |
-| `NOME_ABA` | Sim | Nome da aba utilizada |
-| `GOOGLE_CREDENTIALS_PATH` | Sim | Caminho do JSON de credenciais Google |
-| `USUARIO_LOGIN` | Sim | Usuário do sistema institucional |
-| `SENHA_LOGIN` | Sim | Senha do sistema institucional |
-| `TEMPO_ESPERA_SEGUNDOS` | Não | Tempo padrão de espera do navegador; padrão: `15` |
-| `TEMPO_ESPERA_LOGIN_SEGUNDOS` | Não | Tempo máximo de espera do login; padrão: `60` |
-
-### Execução segura no GitHub Actions
-
-- `GOOGLE_CREDENTIALS_JSON`, `URL_SISTEMA`, `SPREADSHEET_ID`, `NOME_ABA` e os tempos devem ser armazenados em **GitHub Secrets**.
-- O workflow manual continua permitindo que o operador informe `usuario_sistema` e `senha_sistema` por execução.
-- As credenciais são fornecidas ao processo por variáveis de ambiente.
-- O JSON do Google é criado apenas em arquivo temporário no diretório do runner.
-- O arquivo temporário é removido ao final da execução, inclusive em caso de falha.
-- O workflow possui permissões mínimas, timeout e bloqueio contra execuções simultâneas.
-- O acesso de execução do workflow deve ser restrito a operadores confiáveis.
-- Para produção, recomenda-se utilizar um GitHub Environment protegido.
-
-> **Atenção:** nunca faça commit de `.env`, arquivos JSON de credenciais, senhas ou logs contendo informações sensíveis.
-
----
-
-## ▶️ Execução Local
-
-### Pré-requisitos
-
-- Java 21;
-- Maven 3.9 ou superior;
-- Google Chrome;
-- acesso à planilha Google Sheets;
-- acesso ao sistema institucional;
-- credencial Google com permissão na planilha.
-
-### 1. Criar a configuração local
-
-Copie `.env.example` para `.env` e preencha os valores:
-
-```dotenv
-URL_SISTEMA=https://seu-sistema.example.com/
-SPREADSHEET_ID=seu_spreadsheet_id
-NOME_ABA=NomeDaAba
-GOOGLE_CREDENTIALS_PATH=credentials/google-credentials.json
-
-USUARIO_LOGIN=seu_usuario
-SENHA_LOGIN=sua_senha
-
-TEMPO_ESPERA_SEGUNDOS=15
-TEMPO_ESPERA_LOGIN_SEGUNDOS=60
-```
-
-Mantenha o arquivo JSON do Google fora do controle de versão.
-
-### 2. Validar o projeto
-
-```bash
-mvn -B -ntp clean verify
-```
-
-Esse comando limpa os arquivos anteriores, compila o projeto, executa os testes e gera o relatório de cobertura.
-
-### 3. Executar a automação
-
-```bash
-mvn -B -ntp exec:java \
-  -Dexec.mainClass="com.rpa.api.automation.Automation"
-```
-
----
-
-## ☁️ Execução no GitHub Actions
-
-O workflow está em:
-
-```text
-.github/workflows/automation.yml
-```
-
-Para executar:
+O workflow fica em `.github/workflows/automation.yml` e executa:
+`Checkout → Java 21 → Arquivo temporário de credenciais → mvn clean verify → Execução headless → Limpeza`.
 
 1. Abra a aba **Actions** do repositório.
-2. Selecione **RPA EGOV - Cloud Execution**.
-3. Clique em **Run workflow**.
-4. Informe o usuário institucional.
-5. Informe a senha institucional.
-6. Clique em **Run workflow** novamente.
+2. Selecione **RPA - Cloud Execution**.
+3. Clique em **Run workflow** e confirme (não há campos para preencher; tudo vem dos Secrets).
 
-O workflow executa:
+> [!TIP]
+> Na primeira execução, teste com poucos registros ou em uma cópia controlada da planilha.
 
-```text
-Checkout
-→ Java 21
-→ Arquivo temporário de credenciais Google
-→ mvn clean verify
-→ Automação headless
-→ Limpeza das credenciais temporárias
+### Agendamento automático (opcional)
+
+Por padrão, o workflow roda apenas via disparo manual (`workflow_dispatch`). Para agendar execuções automáticas, adicione o bloco `schedule` em `.github/workflows/automation.yml`:
+
+```yaml
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 11 * * 1-5" # Seg. a sex. às 08:00 (horário de Brasília, UTC-3)
 ```
 
-A primeira execução deve ser feita com poucos registros ou em uma cópia controlada da planilha para validar o ambiente.
+O GitHub Actions interpreta o `cron` sempre em **UTC** (para Brasília, some 3 horas). Manter `workflow_dispatch` permite continuar disparando manualmente quando necessário.
 
----
-
-## 🧪 Testes e Build
-
-Executar testes e validações:
+## Testes e Build
 
 ```bash
+# Limpeza, compilação, testes e relatório de cobertura (JaCoCo)
 mvn -B -ntp clean verify
-```
 
-Executar somente os testes:
-
-```bash
+# Apenas testes unitários
 mvn -B -ntp test
-```
 
-Executar análise de vulnerabilidades das dependências, quando necessário:
-
-```bash
+# Análise de vulnerabilidades das dependências (OWASP — a 1ª execução é mais lenta)
 mvn -B -ntp verify -Ddependency-check.skip=false
 ```
 
-A análise de vulnerabilidades pode ser mais demorada na primeira execução devido ao download da base de dados do OWASP.
+## Próximos Passos
 
----
+* Processamento parcial com retomada após falhas e status individual por curso.
+* Retry com backoff para chamadas externas.
+* Seletores mais estáveis ou padrão Page Objects.
+* Modo `dry-run` para testes sem alterar a planilha.
+* Autenticação Google sem chave JSON permanente.
+* Expansão dos testes (parsing da planilha e processamento de cursos).
+* Relatórios operacionais por execução.
 
-## 🚀 Arquitetura e Módulos
+## Contato
 
-### 1. `Automation`
-
-Ponto de entrada da aplicação e responsável pela orquestração do fluxo principal:
-
-```text
-configuração → leitura → login → processamento → atualização → encerramento
-```
-
-### 2. `AutomationConfig`
-
-Objeto imutável responsável por carregar, validar e disponibilizar as configurações da aplicação.
-
-A prioridade de configuração é:
-
-```text
-Variável de ambiente > arquivo .env
-```
-
-### 3. `CursoModel`
-
-Modelo de dados utilizado para transportar as informações do curso entre a planilha e a automação web.
-
-### 4. `GoogleSheetsService`
-
-Encapsula a integração com a Google Sheets API, realiza a leitura dos cursos e atualiza os resultados em lote.
-
-### 5. `SistemaNavegador`
-
-Encapsula o Selenium WebDriver, gerencia o ciclo de vida do Chrome, realiza o login, navega pelo sistema e coleta os indicadores dos cursos.
-
----
-
-## 🔜 Próximos Passos
-
-- Adicionar processamento parcial e retomada após falhas.
-- Persistir status individual de cada curso.
-- Implementar retry com backoff para chamadas externas.
-- Substituir seletores frágeis por seletores estáveis ou Page Objects.
-- Adicionar modo `dry-run` para testes sem alterações reais.
-- Evoluir a gestão de credenciais Google para autenticação sem chave JSON permanente.
-- Ampliar os testes para parsing de planilha e processamento de cursos.
-- Adicionar relatórios operacionais da execução.
-
----
-
-## 📫 Contato
-
-* Email: **jorge.paiv4@gmail.com**
-* LinkedIn: [Jorge Henrique](https://www.linkedin.com/in/jorge-henrique-16b567263/)
+* **Email:** jorge.paiv4@gmail.com
+* **LinkedIn:** [Jorge Henrique](https://www.linkedin.com/in/jorge-henrique-16b567263/)
